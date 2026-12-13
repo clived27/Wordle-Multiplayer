@@ -291,6 +291,7 @@ function serializeRoomForPlayer(room, viewerId) {
     roundCountdownEndsAt: room.roundCountdownEndsAt,
     secretWord: revealSecret ? room.secretWord : null,
     endReason: room.endReason || null,
+    messages: room.messages.slice(-50),
     players: playersSummary,
     me: me
       ? {
@@ -554,6 +555,7 @@ io.on('connection', (socket) => {
       usedWords: new Set(),
       secretWord: null,
       endReason: null,
+      messages: [],
       players: new Map([[playerId, player]]),
       roundTimer: null,
       roundCountdownEndsAt: null,
@@ -710,7 +712,7 @@ io.on('connection', (socket) => {
       }
 
       if (!VALID_WORDS.has(normalized)) {
-        return reply({ ok: false, invalid: true, error: 'Not in word list' });
+        return reply({ ok: false, invalid: true, error: 'No such word' });
       }
 
       const colors = evaluateGuess(normalized, room.secretWord);
@@ -816,6 +818,39 @@ io.on('connection', (socket) => {
       removePlayerFromRoom(room, session.playerId, 'left');
     }
     return reply({ ok: true });
+  });
+
+  socket.on('send_chat', ({ text }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const session = socketToSession.get(socket.id);
+    if (!session) return reply({ ok: false, error: 'Not in a room.' });
+
+    const room = rooms.get(session.roomCode);
+    if (!room) return reply({ ok: false, error: 'Room not found.' });
+
+    const player = room.players.get(session.playerId);
+    if (!player) return reply({ ok: false, error: 'Player not found.' });
+
+    const cleanText = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (!cleanText) {
+      return reply({ ok: false, error: 'Message cannot be empty.' });
+    }
+
+    const msg = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      senderId: player.id,
+      senderName: player.nickname,
+      text: cleanText,
+      timestamp: Date.now(),
+    };
+
+    room.messages.push(msg);
+    if (room.messages.length > 50) {
+      room.messages = room.messages.slice(-50);
+    }
+
+    emitToRoom(room, 'chat_message', msg);
+    return reply({ ok: true, message: msg });
   });
 
   socket.on('disconnect', () => {

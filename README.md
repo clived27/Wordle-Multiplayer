@@ -5,7 +5,8 @@ A real-time 1v1 multiplayer Wordle game built with **Node.js**, **Express**, **S
 ## Features
 
 - **Real-time 1v1 rooms** with 5-character room codes and shareable invite links (`/?room=ABCDE`)
-- **Authoritative server** with 2,315 curated answer words (`data/answers.json`) and 14,855 valid guesses (`data/valid.json`)
+- **Authoritative server** with 2,315 curated answer words (`data/answers.json`) and 4,895 meaningful valid guesses (`data/valid.json`)
+- **In-game chat** with live message drawer, unread badge, and quick-reply chips
 - **Accurate duplicate-letter colouring** (greens matched first, then yellows up to remaining letter counts, then grey)
 - **Live opponent progress board** showing only tile colours (no letters) and live guess status
 - **Scoring system** (configurable in `CONFIG.SCORING` at the top of `server.js`):

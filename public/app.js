@@ -49,6 +49,14 @@
   const rulesOverlay = document.getElementById('rules-overlay');
   const btnCloseRules = document.getElementById('btn-close-rules');
   const btnLeaveRoom = document.getElementById('btn-leave-room');
+  const btnChatToggle = document.getElementById('btn-chat-toggle');
+  const chatUnreadBadge = document.getElementById('chat-unread-badge');
+  const chatPanel = document.getElementById('chat-panel');
+  const btnChatClose = document.getElementById('btn-chat-close');
+  const chatMessagesEl = document.getElementById('chat-messages');
+  const chatQuickRow = document.getElementById('chat-quick-row');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
 
   // Home
   const homeForm = document.getElementById('home-form');
@@ -133,6 +141,8 @@
   let overlayDelayTimer = null;
   let tileAnimTimers = [];
   let confettiAnimId = null;
+  let chatMessages = [];
+  let chatUnreadCount = 0;
 
   // --------------------------------------------------------------------------
   // Theme Initialization
@@ -289,7 +299,12 @@
       el.classList.toggle('active', active);
       el.inert = !active;
     });
-    btnLeaveRoom.classList.toggle('hidden', name === 'home');
+    const inRoom = name !== 'home';
+    btnLeaveRoom.classList.toggle('hidden', !inRoom);
+    btnChatToggle.classList.toggle('hidden', !inRoom);
+    if (!inRoom) {
+      chatPanel.classList.add('hidden');
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -865,6 +880,10 @@
   function renderState(state) {
     gameState = state;
 
+    if (Array.isArray(state.messages)) {
+      syncChatMessages(state.messages);
+    }
+
     if (state.phase === 'lobby') {
       trackedRound = 0;
       displayedMyScore = 0;
@@ -918,6 +937,20 @@
 
   socket.on('toast', ({ type, message }) => {
     if (message) showToast(message, type || 'info');
+  });
+
+  socket.on('chat_message', (msg) => {
+    if (!msg) return;
+    if (!chatMessages.some((m) => m.id === msg.id)) {
+      chatMessages.push(msg);
+      renderChatMessages();
+    }
+    const panelClosed = chatPanel.classList.contains('hidden');
+    if (panelClosed && msg.senderId !== playerId) {
+      chatUnreadCount += 1;
+      updateChatBadge();
+      showToast(`${msg.senderName}: ${msg.text}`, 'info', 2600);
+    }
   });
 
   socket.on('disconnect', () => {
@@ -1084,7 +1117,7 @@
       if (!res.ok) {
         if (res.invalid) {
           shakeActiveRow();
-          showToast(res.error || 'Not in word list', 'error', 2000);
+          showToast(res.error || 'No such word', 'error', 2000);
         } else if (res.error) {
           showToast(res.error, 'error');
         }
@@ -1125,7 +1158,18 @@
     }
 
     const activeTag = document.activeElement?.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+      if (e.key === 'Escape' && document.activeElement === chatInput) {
+        chatInput.blur();
+        chatPanel.classList.add('hidden');
+      }
+      return;
+    }
+
+    if (e.key === 'Escape' && !chatPanel.classList.contains('hidden')) {
+      chatPanel.classList.add('hidden');
+      return;
+    }
 
     if (!gameState || gameState.phase !== 'playing') return;
 
@@ -1175,9 +1219,104 @@
     }
     roundOverlay.classList.add('hidden');
     stopConfetti();
+    chatMessages = [];
+    chatUnreadCount = 0;
+    updateChatBadge();
+    renderChatMessages();
     setInviteMode(null);
     switchView('home');
   }
+
+  // --------------------------------------------------------------------------
+  // In-Game Chat
+  // --------------------------------------------------------------------------
+  function updateChatBadge() {
+    if (chatUnreadCount > 0) {
+      chatUnreadBadge.textContent = chatUnreadCount > 9 ? '9+' : String(chatUnreadCount);
+      chatUnreadBadge.classList.remove('hidden');
+    } else {
+      chatUnreadBadge.classList.add('hidden');
+    }
+  }
+
+  function renderChatMessages() {
+    if (chatMessages.length === 0) {
+      chatMessagesEl.innerHTML = '<div class="chat-empty muted small">No messages yet. Say hi!</div>';
+      return;
+    }
+
+    chatMessagesEl.innerHTML = '';
+    for (const msg of chatMessages) {
+      const item = document.createElement('div');
+      const isMine = msg.senderId === playerId;
+      item.className = 'chat-msg' + (isMine ? ' mine' : '');
+      const senderLabel = isMine ? 'You' : msg.senderName;
+      item.innerHTML = `
+        <div class="chat-msg-meta">${escapeHtml(senderLabel)}</div>
+        <div>${escapeHtml(msg.text)}</div>
+      `;
+      chatMessagesEl.appendChild(item);
+    }
+    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+  }
+
+  function syncChatMessages(serverMessages) {
+    const existingIds = new Set(chatMessages.map((m) => m.id));
+    let changed = false;
+    for (const m of serverMessages) {
+      if (!existingIds.has(m.id)) {
+        chatMessages.push(m);
+        changed = true;
+      }
+    }
+    if (changed || chatMessages.length === 0) {
+      renderChatMessages();
+    }
+  }
+
+  function sendChatMessage(text) {
+    const clean = String(text || '').trim();
+    if (!clean || !gameState) return;
+    socket.emit('send_chat', { text: clean }, (res) => {
+      if (res && !res.ok && res.error) {
+        showToast(res.error, 'error', 1800);
+      }
+    });
+  }
+
+  btnChatToggle.addEventListener('click', () => {
+    btnChatToggle.blur();
+    const willOpen = chatPanel.classList.contains('hidden');
+    chatPanel.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      chatUnreadCount = 0;
+      updateChatBadge();
+      renderChatMessages();
+      if (window.innerWidth > 720) {
+        chatInput.focus();
+      }
+    }
+  });
+
+  btnChatClose.addEventListener('click', () => {
+    btnChatClose.blur();
+    chatPanel.classList.add('hidden');
+  });
+
+  chatQuickRow.addEventListener('click', (e) => {
+    const chip = e.target.closest('.quick-chip');
+    if (!chip) return;
+    chip.blur();
+    sendChatMessage(chip.dataset.msg || '');
+  });
+
+  chatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text) return;
+    chatInput.value = '';
+    sendChatMessage(text);
+  });
 
   btnLeaveRoom.addEventListener('click', leaveToHome);
   btnGameoverHome.addEventListener('click', leaveToHome);

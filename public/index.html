@@ -23,6 +23,10 @@
     </div>
 
     <div class="header-actions">
+      <button id="btn-chat-toggle" class="icon-btn chat-toggle-btn hidden" type="button" title="In-game chat" aria-label="Toggle chat">
+        <span>💬</span>
+        <span id="chat-unread-badge" class="chat-badge hidden">0</span>
+      </button>
       <button id="btn-rules" class="icon-btn" type="button" title="Scoring & Rules" aria-label="Scoring and rules">
         <span>?</span>
       </button>
@@ -280,6 +284,27 @@
       </div>
     </div>
   </div>
+
+  <!-- IN-GAME CHAT PANEL -->
+  <aside id="chat-panel" class="card chat-panel hidden" aria-label="Room chat">
+    <div class="chat-header">
+      <span class="chat-title">Room Chat</span>
+      <button id="btn-chat-close" class="icon-btn chat-close-btn" type="button" aria-label="Close chat">✕</button>
+    </div>
+    <div id="chat-messages" class="chat-messages">
+      <div class="chat-empty muted small">No messages yet. Say hi!</div>
+    </div>
+    <div class="chat-quick-row" id="chat-quick-row">
+      <button type="button" class="quick-chip" data-msg="Good luck!">Good luck!</button>
+      <button type="button" class="quick-chip" data-msg="Nice!">Nice!</button>
+      <button type="button" class="quick-chip" data-msg="So close!">So close!</button>
+      <button type="button" class="quick-chip" data-msg="GG!">GG!</button>
+    </div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-input" type="text" maxlength="200" placeholder="Message opponent..." autocomplete="off" />
+      <button type="submit" class="btn btn-primary btn-sm">Send</button>
+    </form>
+  </aside>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/app.js"></script>
