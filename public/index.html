@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wordle Duel — 1v1 Real-Time Wordle</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-mark" aria-hidden="true">
+        <span class="mini-tile green">W</span>
+        <span class="mini-tile yellow">1</span>
+        <span class="mini-tile green">V</span>
+        <span class="mini-tile grey">1</span>
+      </div>
+      <h1 class="app-title">Wordle Duel</h1>
+    </div>
+
+    <div class="header-actions">
+      <button id="btn-rules" class="icon-btn" type="button" title="Scoring & Rules" aria-label="Scoring and rules">
+        <span>?</span>
+      </button>
+      <button id="btn-theme" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+        <span id="theme-icon">☀️</span>
+      </button>
+      <button id="btn-leave-room" class="btn btn-ghost btn-sm hidden" type="button">
+        Leave
+      </button>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- HOME SCREEN -->
+    <section id="view-home" class="view active">
+      <div class="card home-card">
+        <div class="home-hero">
+          <span class="pill-badge">Real-Time 1v1</span>
+          <h2>Outguess Your Opponent</h2>
+          <p class="muted">Play the same 5-letter word simultaneously. Faster solves earn bigger points.</p>
+        </div>
+
+        <div id="invite-banner" class="invite-banner hidden">
+          <div>
+            <strong>Room Invite: <span id="invite-room-code" class="mono"></span></strong>
+            <p class="muted small">Enter your nickname below to jump straight in.</p>
+          </div>
+          <button id="btn-cancel-invite" class="btn btn-ghost btn-xs" type="button">Cancel</button>
+        </div>
+
+        <form id="home-form" class="stack" novalidate>
+          <div class="field">
+            <label for="input-nickname">Nickname</label>
+            <input
+              id="input-nickname"
+              type="text"
+              maxlength="18"
+              placeholder="Enter your name..."
+              autocomplete="nickname"
+              required
+            />
+          </div>
+
+          <div id="home-error" class="form-error hidden" role="alert"></div>
+
+          <div id="home-default-actions" class="stack">
+            <button id="btn-create-room" class="btn btn-primary btn-lg" type="submit">
+              Create Room
+            </button>
+
+            <div class="divider"><span>or join a room</span></div>
+
+            <div class="join-row">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="5"
+                placeholder="Room code (e.g. ABCDE)"
+                class="mono uppercase-input"
+                autocomplete="off"
+              />
+              <button id="btn-join-code" class="btn btn-secondary" type="button">
+                Join
+              </button>
+            </div>
+          </div>
+
+          <div id="home-invite-actions" class="stack hidden">
+            <button id="btn-join-invite" class="btn btn-primary btn-lg" type="submit">
+              Join Room
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- LOBBY SCREEN -->
+    <section id="view-lobby" class="view">
+      <div class="card lobby-card">
+        <div class="lobby-header">
+          <div>
+            <span class="pill-badge">Game Lobby</span>
+            <h2>Room <span id="lobby-room-code" class="mono accent-text">-----</span></h2>
+          </div>
+          <div class="lobby-status-pill" id="lobby-player-count">1 / 2 Players</div>
+        </div>
+
+        <div class="invite-box">
+          <label class="small muted" for="invite-link-input">Share invite link</label>
+          <div class="invite-link-row">
+            <input id="invite-link-input" type="text" readonly class="mono" />
+            <button id="btn-copy-link" class="btn btn-secondary" type="button">Copy invite link</button>
+            <button id="btn-share-link" class="btn btn-primary hidden" type="button">Share</button>
+          </div>
+        </div>
+
+        <div class="players-grid">
+          <div id="lobby-slot-1" class="player-slot">
+            <div class="slot-avatar">1</div>
+            <div class="slot-info">
+              <div class="slot-name" id="slot-1-name">Waiting...</div>
+              <div class="slot-meta" id="slot-1-meta"></div>
+            </div>
+            <span class="status-badge" id="slot-1-badge">Waiting</span>
+          </div>
+
+          <div id="lobby-slot-2" class="player-slot">
+            <div class="slot-avatar">2</div>
+            <div class="slot-info">
+              <div class="slot-name" id="slot-2-name">Waiting for opponent...</div>
+              <div class="slot-meta" id="slot-2-meta">Share the invite link above</div>
+            </div>
+            <span class="status-badge waiting" id="slot-2-badge">Empty</span>
+          </div>
+        </div>
+
+        <div class="rounds-config">
+          <div class="rounds-label">
+            <span>Number of Rounds</span>
+            <span class="muted small" id="rounds-helper">Host chooses rounds</span>
+          </div>
+          <div class="rounds-options" id="rounds-options">
+            <button type="button" class="round-btn" data-rounds="3">3</button>
+            <button type="button" class="round-btn active" data-rounds="5">5</button>
+            <button type="button" class="round-btn" data-rounds="10">10</button>
+            <button type="button" class="round-btn" data-rounds="15">15</button>
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <button id="btn-start-game" class="btn btn-primary btn-lg full-width" type="button" disabled>
+            Start Game
+          </button>
+          <p id="lobby-wait-note" class="muted small center-text">
+            Waiting for second player to join...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME SCREEN -->
+    <section id="view-game" class="view">
+      <div class="scoreboard card">
+        <div class="score-player me">
+          <div class="score-name-row">
+            <span class="conn-dot online" id="my-conn-dot"></span>
+            <span class="score-name" id="score-my-name">You</span>
+          </div>
+          <div class="score-value" id="score-my-value">0</div>
+        </div>
+
+        <div class="score-center">
+          <div class="round-pill" id="round-indicator">Round 1 / 5</div>
+          <div class="opponent-status-text" id="opponent-status-text">Opponent is on guess 1</div>
+        </div>
+
+        <div class="score-player opponent">
+          <div class="score-name-row">
+            <span class="score-name" id="score-opp-name">Opponent</span>
+            <span class="conn-dot online" id="opp-conn-dot"></span>
+          </div>
+          <div class="score-value" id="score-opp-value">0</div>
+        </div>
+      </div>
+
+      <div class="arena">
+        <div class="my-panel">
+          <div class="board-wrapper">
+            <div id="my-board" class="board my-board" aria-label="Your Wordle board"></div>
+          </div>
+          <div id="keyboard" class="keyboard" aria-label="On-screen keyboard"></div>
+        </div>
+
+        <aside class="opponent-panel card">
+          <div class="opp-panel-header">
+            <span id="opp-panel-title">Opponent's Board</span>
+            <span class="opp-guess-badge" id="opp-guess-badge">0 / 6</span>
+          </div>
+          <div id="opp-board" class="board opp-board" aria-label="Opponent progress board"></div>
+          <p class="muted tiny center-text opp-privacy-note">Letters hidden until round ends</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- GAME OVER SCREEN -->
+    <section id="view-gameover" class="view">
+      <div class="card gameover-card">
+        <div class="gameover-header">
+          <div class="trophy-icon" id="gameover-trophy">🏆</div>
+          <h2 id="gameover-title">Game Over</h2>
+          <p id="gameover-subtitle" class="muted"></p>
+        </div>
+
+        <div id="gameover-scores" class="gameover-scores"></div>
+
+        <div class="gameover-actions">
+          <button id="btn-rematch" class="btn btn-primary btn-lg" type="button">
+            Rematch
+          </button>
+          <button id="btn-gameover-home" class="btn btn-secondary btn-lg" type="button">
+            Home
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ROUND RESULT OVERLAY -->
+  <div id="round-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="round-overlay-title">
+    <div class="card modal-card round-modal">
+      <div class="modal-header">
+        <span class="pill-badge" id="round-overlay-badge">Round 1 Complete</span>
+        <h3 id="round-overlay-title">The word was</h3>
+      </div>
+
+      <div id="reveal-word-tiles" class="reveal-word-tiles"></div>
+
+      <div id="round-results-list" class="round-results-list"></div>
+
+      <div class="round-overlay-footer">
+        <div class="countdown-text" id="round-countdown-text">Next round in 6s...</div>
+        <button id="btn-next-round" class="btn btn-primary hidden" type="button">
+          Next round
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES MODAL -->
+  <div id="rules-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="card modal-card rules-modal">
+      <div class="modal-header-row">
+        <h3 id="rules-title">How to Play & Scoring</h3>
+        <button id="btn-close-rules" class="icon-btn" type="button" aria-label="Close rules">✕</button>
+      </div>
+      <div class="rules-body">
+        <p>Both players solve the same 5-letter secret word in up to 6 guesses.</p>
+        <ul class="rules-list">
+          <li><span class="swatch green"></span> <strong>Green</strong>: Right letter, right spot.</li>
+          <li><span class="swatch yellow"></span> <strong>Yellow</strong>: Letter is in the word, wrong spot.</li>
+          <li><span class="swatch grey"></span> <strong>Grey</strong>: Letter not in the word (or already accounted for).</li>
+        </ul>
+        <div class="scoring-table">
+          <h4>Round Scoring</h4>
+          <div class="scoring-grid">
+            <span>Guess 1</span><strong class="pos">+100</strong>
+            <span>Guess 2</span><strong class="pos">+80</strong>
+            <span>Guess 3</span><strong class="pos">+60</strong>
+            <span>Guess 4</span><strong class="pos">+40</strong>
+            <span>Guess 5</span><strong class="pos">+20</strong>
+            <span>Guess 6</span><strong class="pos">+10</strong>
+            <span>Failed</span><strong class="neg">-30</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
