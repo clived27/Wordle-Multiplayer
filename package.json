@@ -1,7 +1,7 @@
 {
   "name": "wordle-multiplayer",
   "version": "1.0.0",
-  "description": "Real-time 1v1 multiplayer Wordle game powered by Node.js, Express, and Socket.IO",
+  "description": "Real-time Wordle for two or three players powered by Node.js, Express, and Socket.IO",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -76,14 +76,7 @@
   const inviteLinkInput = document.getElementById('invite-link-input');
   const btnCopyLink = document.getElementById('btn-copy-link');
   const btnShareLink = document.getElementById('btn-share-link');
-  const slot1El = document.getElementById('lobby-slot-1');
-  const slot1Name = document.getElementById('slot-1-name');
-  const slot1Meta = document.getElementById('slot-1-meta');
-  const slot1Badge = document.getElementById('slot-1-badge');
-  const slot2El = document.getElementById('lobby-slot-2');
-  const slot2Name = document.getElementById('slot-2-name');
-  const slot2Meta = document.getElementById('slot-2-meta');
-  const slot2Badge = document.getElementById('slot-2-badge');
+
   const roundsOptions = document.getElementById('rounds-options');
   const roundsHelper = document.getElementById('rounds-helper');
   const btnStartGame = document.getElementById('btn-start-game');
@@ -93,15 +86,8 @@
   const scoreMyName = document.getElementById('score-my-name');
   const scoreMyValue = document.getElementById('score-my-value');
   const myConnDot = document.getElementById('my-conn-dot');
-  const scoreOppName = document.getElementById('score-opp-name');
-  const scoreOppValue = document.getElementById('score-opp-value');
-  const oppConnDot = document.getElementById('opp-conn-dot');
   const roundIndicator = document.getElementById('round-indicator');
-  const opponentStatusText = document.getElementById('opponent-status-text');
   const myBoardEl = document.getElementById('my-board');
-  const oppBoardEl = document.getElementById('opp-board');
-  const oppPanelTitle = document.getElementById('opp-panel-title');
-  const oppGuessBadge = document.getElementById('opp-guess-badge');
   const keyboardEl = document.getElementById('keyboard');
 
   // Round Overlay
@@ -134,9 +120,7 @@
   let trackedRound = 0;
   let trackedPhase = null;
   let revealedMyRows = 0;
-  let revealedOppRows = 0;
   let displayedMyScore = null;
-  let displayedOppScore = null;
   let countdownInterval = null;
   let overlayDelayTimer = null;
   let tileAnimTimers = [];
@@ -284,7 +268,21 @@
   }
 
   createGrid(myBoardEl);
-  createGrid(oppBoardEl);
+  function addSlot(id) {
+    const template = document.getElementById(id);
+    const element = template.content.firstElementChild.cloneNode(true);
+    template.parentElement.append(element);
+    return element;
+  }
+
+  const lobbySlots = Array.from({ length: 3 }, () => addSlot('player-template'));
+  const rivals = Array.from({ length: 2 }, () => {
+    const score = addSlot('score-template');
+    const panel = addSlot('board-template');
+    const board = panel.querySelector('.opp-board');
+    createGrid(board);
+    return { score, panel, board, rows: 0, points: null };
+  });
   createKeyboard();
 
   // --------------------------------------------------------------------------
@@ -383,7 +381,6 @@
     currentGuess = '';
     isSubmitting = false;
     revealedMyRows = 0;
-    revealedOppRows = 0;
 
     myBoardEl.querySelectorAll('.board-row').forEach((row) => {
       row.classList.remove('shake');
@@ -394,15 +391,7 @@
       });
     });
 
-    oppBoardEl.querySelectorAll('.board-row').forEach((row) => {
-      row.querySelectorAll('.tile').forEach((tile) => {
-        tile.style.transition = 'none';
-        tile.className = 'tile';
-        tile.style.animationDelay = '';
-        void tile.offsetWidth;
-        tile.style.transition = '';
-      });
-    });
+    rivals.forEach((rival) => { rival.rows = 0; });
 
     updateKeyboardColors([]);
   }
@@ -500,21 +489,26 @@
     revealedMyRows = guesses.length;
   }
 
-  function renderOpponentBoard(opponent, animateNewRows) {
-    if (!opponent) {
-      oppPanelTitle.textContent = 'Opponent';
-      oppGuessBadge.textContent = '0 / 6';
-      return;
-    }
+  function renderOpponent(rival, opponent, animateNewRows) {
+    const { score, panel, board } = rival;
+    score.classList.toggle('hidden', !opponent);
+    panel.classList.toggle('hidden', !opponent);
+    if (!opponent) return;
 
-    oppPanelTitle.textContent = `${opponent.nickname}'s Board`;
-    oppGuessBadge.textContent = `${opponent.guessesCount} / 6`;
+    score.querySelector('.score-name').textContent = opponent.nickname;
+    score.querySelector('.conn-dot').className = 'conn-dot ' + (opponent.connected ? 'online' : 'offline');
+    animateScoreValue(score.querySelector('.score-value'), animateNewRows ? rival.points : null, opponent.score);
+    rival.points = opponent.score;
+    panel.querySelector('[data-field="opp-panel-title"]').textContent = opponent.nickname;
+    panel.querySelector('.opp-guess-badge').textContent = opponent.solved
+      ? 'Solved' : opponent.finished ? 'Out' : `${opponent.guessesCount} / 6`;
+    panel.querySelector('.opp-status').textContent = opponent.statusText;
 
     const rows = opponent.guessesColors || [];
     for (let r = 0; r < MAX_GUESSES; r++) {
-      const row = oppBoardEl.children[r];
+      const row = board.children[r];
       const colors = rows[r];
-      const isNew = animateNewRows && r >= revealedOppRows;
+      const isNew = animateNewRows && r >= rival.rows;
 
       for (let c = 0; c < WORD_LENGTH; c++) {
         const tile = row.children[c];
@@ -528,7 +522,6 @@
       }
     }
 
-    revealedOppRows = rows.length;
   }
 
   // --------------------------------------------------------------------------
@@ -612,32 +605,21 @@
     inviteLinkInput.value = inviteUrl;
 
     const count = state.players.length;
-    lobbyPlayerCount.textContent = `${count} / 2 Players`;
+    lobbyPlayerCount.textContent = `${count} / 3 Players`;
 
-    const p1 = state.players[0] || null;
-    const p2 = state.players[1] || null;
-
-    if (p1) {
-      slot1El.classList.add('joined');
-      slot1Name.textContent = p1.nickname + (p1.id === state.me?.id ? ' (You)' : '');
-      slot1Meta.textContent = p1.isHost ? 'Host' : 'Player';
-      slot1Badge.textContent = p1.connected ? 'Joined' : 'Reconnecting';
-      slot1Badge.className = 'status-badge' + (p1.connected ? '' : ' disconnected');
-    }
-
-    if (p2) {
-      slot2El.classList.add('joined');
-      slot2Name.textContent = p2.nickname + (p2.id === state.me?.id ? ' (You)' : '');
-      slot2Meta.textContent = p2.isHost ? 'Host' : 'Player';
-      slot2Badge.textContent = p2.connected ? 'Joined' : 'Reconnecting';
-      slot2Badge.className = 'status-badge' + (p2.connected ? '' : ' disconnected');
-    } else {
-      slot2El.classList.remove('joined');
-      slot2Name.textContent = 'Waiting for opponent...';
-      slot2Meta.textContent = 'Share the invite link above';
-      slot2Badge.textContent = 'Empty';
-      slot2Badge.className = 'status-badge waiting';
-    }
+    lobbySlots.forEach((slot, i) => {
+      const player = state.players[i];
+      slot.classList.toggle('joined', Boolean(player));
+      slot.querySelector('.slot-avatar').textContent = i + 1;
+      slot.querySelector('.slot-name').textContent = player
+        ? player.nickname + (player.id === state.me?.id ? ' (You)' : '')
+        : 'Open seat';
+      slot.querySelector('.slot-meta').textContent = player
+        ? (player.isHost ? 'Host' : 'Player') : 'Share the invite link';
+      const badge = slot.querySelector('.status-badge');
+      badge.textContent = !player ? 'Empty' : player.connected ? 'Joined' : 'Reconnecting';
+      badge.className = 'status-badge' + (!player ? ' waiting' : player.connected ? '' : ' disconnected');
+    });
 
     const roundButtons = roundsOptions.querySelectorAll('.round-btn');
     roundButtons.forEach((btn) => {
@@ -650,17 +632,17 @@
       ? 'Select total rounds'
       : `Host selected ${state.totalRounds} rounds`;
 
-    const bothReady = state.players.length === 2 && state.players.every((p) => p.connected);
+    const ready = state.players.length >= 2 && state.players.every((p) => p.connected);
 
     if (state.isHost) {
       btnStartGame.classList.remove('hidden');
-      btnStartGame.disabled = !bothReady;
-      lobbyWaitNote.textContent = bothReady
-        ? 'Both players joined! Ready to start.'
-        : 'Waiting for second player to join...';
+      btnStartGame.disabled = !ready;
+      lobbyWaitNote.textContent = ready
+        ? (count === 2 ? 'Start now or invite a third player.' : 'Everyone is ready!')
+        : 'Waiting for players to connect...';
     } else {
       btnStartGame.classList.add('hidden');
-      lobbyWaitNote.textContent = bothReady
+      lobbyWaitNote.textContent = ready
         ? 'Waiting for host to start the game...'
         : 'Waiting for players...';
     }
@@ -753,7 +735,6 @@
     }
 
     const me = state.me;
-    const opp = state.opponent;
     const meJustSubmitted = Boolean(
       me && !isInitialSync && !roundChanged && !restartedFromGameOver && me.guesses.length > revealedMyRows
     );
@@ -770,18 +751,10 @@
       renderMyBoard(me, !isInitialSync && !roundChanged && !restartedFromGameOver);
     }
 
-    if (opp) {
-      scoreOppName.textContent = opp.nickname;
-      oppConnDot.className = 'conn-dot ' + (opp.connected ? 'online' : 'offline');
-      animateScoreValue(scoreOppValue, displayedOppScore, opp.score);
-      displayedOppScore = opp.score;
-      opponentStatusText.textContent = opp.statusText;
-      renderOpponentBoard(opp, !isInitialSync && !roundChanged && !restartedFromGameOver);
-    } else {
-      scoreOppName.textContent = 'Opponent left';
-      oppConnDot.className = 'conn-dot offline';
-      opponentStatusText.textContent = 'Opponent disconnected';
-    }
+    document.querySelector('.scoreboard').classList.toggle('three', state.opponents.length === 2);
+    rivals.forEach((rival, i) => {
+      renderOpponent(rival, state.opponents[i], !isInitialSync && !roundChanged && !restartedFromGameOver);
+    });
 
     roundIndicator.textContent = `Round ${state.currentRound} / ${state.totalRounds}`;
 
@@ -815,7 +788,6 @@
 
     const players = state.players.slice().sort((a, b) => b.score - a.score);
     const me = state.me;
-    const opp = state.opponent;
 
     let titleText = 'Game Over';
     let subtitleText = '';
@@ -833,7 +805,7 @@
     } else if (players.length >= 2) {
       if (players[0].score === players[1].score) {
         titleText = "It's a Tie!";
-        subtitleText = `Both players finished with ${players[0].score} points.`;
+        subtitleText = `Top score tied at ${players[0].score} points.`;
         gameoverTrophy.textContent = '🤝';
         shouldConfetti = true;
       } else {
@@ -841,7 +813,7 @@
         const iWon = me && winner.id === me.id;
         titleText = iWon ? 'You Win!' : `${winner.nickname} Wins!`;
         subtitleText = `Final score after ${state.totalRounds} rounds`;
-        gameoverTrophy.textContent = iWon ? '🏆' : '🥈';
+        gameoverTrophy.textContent = iWon ? '🏆' : me?.score === players[1].score ? '🥈' : '🥉';
         shouldConfetti = true;
       }
     }
@@ -868,7 +840,7 @@
       gameoverScores.appendChild(row);
     }
 
-    const canRematch = Boolean(opp && opp.connected);
+    const canRematch = players.length >= 2 && players.every((p) => p.connected);
     btnRematch.disabled = !canRematch;
     btnRematch.textContent = canRematch ? 'Rematch' : 'Opponent Left';
 
@@ -887,7 +859,6 @@
     if (state.phase === 'lobby') {
       trackedRound = 0;
       displayedMyScore = 0;
-      displayedOppScore = 0;
       renderLobby(state);
     } else if (state.phase === 'playing' || state.phase === 'round_end') {
       renderGame(state);
@@ -919,7 +890,7 @@
         if (!res) return;
         if (res.status === 'active_in_other_tab') {
           // Another open tab in the same browser holds the localStorage playerId.
-          // Generate a tab-specific playerId so two-tab play works seamlessly.
+          // Generate a tab-specific playerId so multi-tab play works seamlessly.
           playerId = generateId();
           sessionStorage.setItem('wordle_player_id', playerId);
           return;
@@ -1055,8 +1026,8 @@
     if (!navigator.share || !gameState) return;
     try {
       await navigator.share({
-        title: 'Wordle Duel — 1v1',
-        text: `Join my 1v1 Wordle Duel room (${gameState.roomCode})!`,
+        title: 'Wordle Duel — 2–3 Players',
+        text: `Join my Wordle Duel room (${gameState.roomCode})!`,
         url: inviteLinkInput.value,
       });
     } catch {
@@ -1208,7 +1179,6 @@
     trackedPhase = null;
     trackedRound = 0;
     displayedMyScore = null;
-    displayedOppScore = null;
     if (overlayDelayTimer) {
       clearTimeout(overlayDelayTimer);
       overlayDelayTimer = null;

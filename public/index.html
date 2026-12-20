@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Wordle Duel — 1v1 Real-Time Wordle</title>
+  <title>Wordle Duel — Real-Time Wordle for 2–3 Players</title>
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -44,8 +44,8 @@
     <section id="view-home" class="view active">
       <div class="card home-card">
         <div class="home-hero">
-          <span class="pill-badge">Real-Time 1v1</span>
-          <h2>Outguess Your Opponent</h2>
+          <span class="pill-badge">Real-Time · 2–3 Players</span>
+          <h2>Outguess Your Rivals</h2>
           <p class="muted">Play the same 5-letter word simultaneously. Faster solves earn bigger points.</p>
         </div>
 
@@ -111,7 +111,7 @@
             <span class="pill-badge">Game Lobby</span>
             <h2>Room <span id="lobby-room-code" class="mono accent-text">-----</span></h2>
           </div>
-          <div class="lobby-status-pill" id="lobby-player-count">1 / 2 Players</div>
+          <div class="lobby-status-pill" id="lobby-player-count">1 / 3 Players</div>
         </div>
 
         <div class="invite-box">
@@ -124,23 +124,16 @@
         </div>
 
         <div class="players-grid">
-          <div id="lobby-slot-1" class="player-slot">
-            <div class="slot-avatar">1</div>
-            <div class="slot-info">
-              <div class="slot-name" id="slot-1-name">Waiting...</div>
-              <div class="slot-meta" id="slot-1-meta"></div>
+          <template id="player-template">
+            <div class="player-slot">
+              <div class="slot-avatar"></div>
+              <div class="slot-info">
+                <div class="slot-name"></div>
+                <div class="slot-meta"></div>
+              </div>
+              <span class="status-badge"></span>
             </div>
-            <span class="status-badge" id="slot-1-badge">Waiting</span>
-          </div>
-
-          <div id="lobby-slot-2" class="player-slot">
-            <div class="slot-avatar">2</div>
-            <div class="slot-info">
-              <div class="slot-name" id="slot-2-name">Waiting for opponent...</div>
-              <div class="slot-meta" id="slot-2-meta">Share the invite link above</div>
-            </div>
-            <span class="status-badge waiting" id="slot-2-badge">Empty</span>
-          </div>
+          </template>
         </div>
 
         <div class="rounds-config">
@@ -180,16 +173,17 @@
 
         <div class="score-center">
           <div class="round-pill" id="round-indicator">Round 1 / 5</div>
-          <div class="opponent-status-text" id="opponent-status-text">Opponent is on guess 1</div>
         </div>
 
-        <div class="score-player opponent">
-          <div class="score-name-row">
-            <span class="score-name" id="score-opp-name">Opponent</span>
-            <span class="conn-dot online" id="opp-conn-dot"></span>
+        <template id="score-template">
+          <div class="score-player opponent">
+            <div class="score-name-row">
+              <span class="score-name">Opponent</span>
+              <span class="conn-dot online"></span>
+            </div>
+            <div class="score-value">0</div>
           </div>
-          <div class="score-value" id="score-opp-value">0</div>
-        </div>
+        </template>
       </div>
 
       <div class="arena">
@@ -200,14 +194,18 @@
           <div id="keyboard" class="keyboard" aria-label="On-screen keyboard"></div>
         </div>
 
-        <aside class="opponent-panel card">
-          <div class="opp-panel-header">
-            <span id="opp-panel-title">Opponent's Board</span>
-            <span class="opp-guess-badge" id="opp-guess-badge">0 / 6</span>
-          </div>
-          <div id="opp-board" class="board opp-board" aria-label="Opponent progress board"></div>
-          <p class="muted tiny center-text opp-privacy-note">Letters hidden until round ends</p>
-        </aside>
+        <div class="opponents">
+          <template id="board-template">
+            <aside class="opponent-panel card">
+              <div class="opp-panel-header">
+                <span data-field="opp-panel-title">Opponent's Board</span>
+                <span class="opp-guess-badge">0 / 6</span>
+              </div>
+              <div class="board opp-board" aria-label="Opponent progress board"></div>
+              <p class="muted tiny center-text opp-status"></p>
+            </aside>
+          </template>
+        </div>
       </div>
     </section>
 
@@ -263,7 +261,7 @@
         <button id="btn-close-rules" class="icon-btn" type="button" aria-label="Close rules">✕</button>
       </div>
       <div class="rules-body">
-        <p>Both players solve the same 5-letter secret word in up to 6 guesses.</p>
+        <p>All players solve the same 5-letter secret word in up to 6 guesses.</p>
         <ul class="rules-list">
           <li><span class="swatch green"></span> <strong>Green</strong>: Right letter, right spot.</li>
           <li><span class="swatch yellow"></span> <strong>Yellow</strong>: Letter is in the word, wrong spot.</li>
@@ -301,7 +299,7 @@
       <button type="button" class="quick-chip" data-msg="GG!">GG!</button>
     </div>
     <form id="chat-form" class="chat-form">
-      <input id="chat-input" type="text" maxlength="200" placeholder="Message opponent..." autocomplete="off" />
+      <input id="chat-input" type="text" maxlength="200" placeholder="Message room..." autocomplete="off" />
       <button type="submit" class="btn btn-primary btn-sm">Send</button>
     </form>
   </aside>

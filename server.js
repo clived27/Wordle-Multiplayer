@@ -12,7 +12,8 @@ const CONFIG = {
   WORD_LENGTH: 5,
   MAX_GUESSES: 6,
   ROOM_CODE_LENGTH: 5,
-  MAX_PLAYERS: 2,
+  MIN_PLAYERS: 2,
+  MAX_PLAYERS: 3,
   DISCONNECT_TIMEOUT_MS: 60000,
   ROUND_COUNTDOWN_SECONDS: 6,
   VALID_ROUNDS: [3, 5, 10, 15],
@@ -232,13 +233,6 @@ function findPlayerSession(playerId) {
   return null;
 }
 
-function getOpponent(room, viewerId) {
-  for (const player of room.players.values()) {
-    if (player.id !== viewerId) return player;
-  }
-  return null;
-}
-
 function getOpponentStatusText(opponent, phase) {
   if (!opponent) return 'Waiting for opponent';
   if (!opponent.connected) {
@@ -264,7 +258,6 @@ function getOpponentStatusText(opponent, phase) {
  */
 function serializeRoomForPlayer(room, viewerId) {
   const me = room.players.get(viewerId);
-  const opponent = getOpponent(room, viewerId);
   const revealSecret = room.phase === 'round_end' || room.phase === 'game_over';
 
   const playersSummary = Array.from(room.players.values()).map((p) => ({
@@ -310,24 +303,16 @@ function serializeRoomForPlayer(room, viewerId) {
           roundDelta: me.roundDelta,
         }
       : null,
-    opponent: opponent
-      ? {
-          id: opponent.id,
-          nickname: opponent.nickname,
-          score: opponent.score,
-          connected: opponent.connected,
-          isHost: opponent.id === room.hostId,
-          // Opponent board shows ONLY colours, never letters
+    opponents: playersSummary
+      .filter((p) => p.id !== viewerId)
+      .map((p) => {
+        const opponent = room.players.get(p.id);
+        return {
+          ...p,
           guessesColors: opponent.guesses.map((g) => g.colors),
-          guessesCount: opponent.guesses.length,
-          finished: opponent.finished,
-          solved: opponent.solved,
-          guessCount: opponent.guessCount,
-          roundDelta: opponent.roundDelta,
-          disconnectDeadline: opponent.disconnectDeadline,
           statusText: getOpponentStatusText(opponent, room.phase),
-        }
-      : null,
+        };
+      }),
     scoringConfig: CONFIG.SCORING,
   };
 }
@@ -453,7 +438,7 @@ function removePlayerFromRoom(room, playerId, reason = 'left') {
   if (room.phase === 'playing' || room.phase === 'round_end') {
     clearRoomTimers(room);
     room.phase = 'game_over';
-    room.endReason = `${player.nickname} left the game.`;
+    room.endReason = `${player.nickname} ${reason === 'timeout' ? 'timed out' : 'left the game'}.`;
   } else if (room.phase === 'lobby') {
     emitToRoom(room, 'toast', {
       type: 'info',
@@ -509,13 +494,10 @@ io.on('connection', (socket) => {
     attachSocketToPlayer(socket, room, player, tabSessionId);
 
     if (wasDisconnected) {
-      const opp = getOpponent(room, player.id);
-      if (opp && opp.connected && opp.socketId) {
-        io.to(opp.socketId).emit('toast', {
-          type: 'success',
-          message: `${player.nickname} reconnected!`,
-        });
-      }
+      socket.to(room.code).emit('toast', {
+        type: 'success',
+        message: `${player.nickname} reconnected!`,
+      });
     }
 
     broadcastRoomState(room);
@@ -620,13 +602,10 @@ io.on('connection', (socket) => {
     room.players.set(playerId, player);
     attachSocketToPlayer(socket, room, player, tabSessionId);
 
-    const opp = getOpponent(room, playerId);
-    if (opp && opp.connected && opp.socketId) {
-      io.to(opp.socketId).emit('toast', {
-        type: 'success',
-        message: `${player.nickname} joined the room!`,
-      });
-    }
+    socket.to(room.code).emit('toast', {
+      type: 'success',
+      message: `${player.nickname} joined the room!`,
+    });
 
     broadcastRoomState(room);
     return reply({ ok: true, state: serializeRoomForPlayer(room, playerId) });
@@ -666,8 +645,8 @@ io.on('connection', (socket) => {
     }
 
     const players = Array.from(room.players.values());
-    if (players.length < CONFIG.MAX_PLAYERS || players.some((p) => !p.connected)) {
-      return reply({ ok: false, error: 'Both players must be joined and connected.' });
+    if (players.length < CONFIG.MIN_PLAYERS || players.some((p) => !p.connected)) {
+      return reply({ ok: false, error: 'At least two players must join and everyone must be connected.' });
     }
 
     room.currentRound = 0;
@@ -732,7 +711,7 @@ io.on('connection', (socket) => {
       }
 
       const allFinished =
-        room.players.size === CONFIG.MAX_PLAYERS &&
+        room.players.size >= CONFIG.MIN_PLAYERS &&
         Array.from(room.players.values()).every((p) => p.finished);
 
       if (allFinished) {
@@ -787,8 +766,8 @@ io.on('connection', (socket) => {
     }
 
     const players = Array.from(room.players.values());
-    if (players.length < CONFIG.MAX_PLAYERS || players.some((p) => !p.connected)) {
-      return reply({ ok: false, error: 'Both players must be connected for a rematch.' });
+    if (players.length < CONFIG.MIN_PLAYERS || players.some((p) => !p.connected)) {
+      return reply({ ok: false, error: 'All players must be connected for a rematch.' });
     }
 
     clearRoomTimers(room);
@@ -879,30 +858,11 @@ io.on('connection', (socket) => {
       const currentPlayer = currentRoom.players.get(player.id);
       if (!currentPlayer || currentPlayer.connected) return;
 
-      if (currentRoom.phase === 'playing' || currentRoom.phase === 'round_end') {
-        clearRoomTimers(currentRoom);
-        currentRoom.phase = 'game_over';
-        currentRoom.endReason = `${currentPlayer.nickname} was disconnected for more than 60 seconds.`;
-        const remaining = getOpponent(currentRoom, currentPlayer.id);
-        if (remaining && remaining.connected && remaining.socketId) {
-          io.to(remaining.socketId).emit('toast', {
-            type: 'error',
-            message: `${currentPlayer.nickname} disconnected for over 60s. Game ended.`,
-          });
-        }
-        currentRoom.players.delete(currentPlayer.id);
-        if (currentRoom.players.size === 0) {
-          destroyRoom(currentRoom.code);
-        } else {
-          broadcastRoomState(currentRoom);
-        }
-      } else {
-        removePlayerFromRoom(currentRoom, currentPlayer.id, 'timeout');
-      }
+      removePlayerFromRoom(currentRoom, currentPlayer.id, 'timeout');
     }, CONFIG.DISCONNECT_TIMEOUT_MS);
 
     if (connectedPlayers.length === 0) {
-      // Both players are disconnected: destroy room after grace period if nobody returns
+      // All players are disconnected: destroy room after grace period if nobody returns
       if (room.destroyTimer) clearTimeout(room.destroyTimer);
       room.destroyTimer = setTimeout(() => {
         const currentRoom = rooms.get(room.code);
@@ -916,13 +876,10 @@ io.on('connection', (socket) => {
       return;
     }
 
-    const opp = getOpponent(room, player.id);
-    if (opp && opp.connected && opp.socketId) {
-      io.to(opp.socketId).emit('toast', {
-        type: 'warning',
-        message: `${player.nickname} disconnected. Waiting 60s for reconnect...`,
-      });
-    }
+    socket.to(room.code).emit('toast', {
+      type: 'warning',
+      message: `${player.nickname} disconnected. Waiting 60s for reconnect...`,
+    });
 
     broadcastRoomState(room);
   });
@@ -932,5 +889,5 @@ io.on('connection', (socket) => {
 // Start Server
 // ============================================================================
 server.listen(CONFIG.PORT, () => {
-  console.log(`Wordle 1v1 server listening on http://localhost:${CONFIG.PORT}`);
+  console.log(`Multiplayer Wordle server listening on http://localhost:${CONFIG.PORT}`);
 });
